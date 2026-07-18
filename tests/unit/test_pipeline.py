@@ -86,6 +86,35 @@ def test_index_is_rebuilt_with_summaries(fake_store, monkeypatch):
     assert "transcripts/" not in index_body  # provenance stays out of the index
 
 
+def test_duplicate_path_candidates_are_grouped_not_lost(fake_store, monkeypatch):
+    """Two candidates targeting the same file must yield ONE merge with all facts.
+
+    Regression: per-candidate merging let the second merge's idempotency
+    stripping delete the first candidate's just-written facts.
+    """
+    monkeypatch.setattr(
+        llm, "extract_memories",
+        _extract_returning([
+            {"path": "people/sarah/profile.md", "facts": ["works at Stripe"], "confidence": "high"},
+            {"path": "people/sarah/profile.md", "facts": ["lives in Seattle", "works at Stripe"], "confidence": "medium"},
+        ]),
+    )
+    merge_calls = []
+
+    def counting_merge(path, tid, facts, body, **kwargs):
+        merge_calls.append(facts)
+        return _stub_merge(path, tid, facts, body)
+
+    monkeypatch.setattr(llm, "merge_file", counting_merge)
+    touched = pipeline.process_transcript("t-9", {"messages": []}, store=fake_store)
+
+    assert touched == ["people/sarah/profile.md"]
+    assert len(merge_calls) == 1  # one merge per file, not per candidate
+    assert merge_calls[0] == ["works at Stripe", "lives in Seattle"]  # deduped, order kept
+    _, body = memory_files.parse(fake_store.files["people/sarah/profile.md"])
+    assert "works at Stripe" in body and "lives in Seattle" in body
+
+
 def test_invalid_candidates_are_dropped(fake_store, monkeypatch):
     monkeypatch.setattr(
         llm, "extract_memories",

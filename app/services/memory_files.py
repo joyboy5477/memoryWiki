@@ -22,6 +22,7 @@ from app.models import utcnow
 def compose(path: str, body: str, source_transcripts: list[str]) -> str:
     post = frontmatter.Post(
         body,
+        schema_version=1,  # lets the file format evolve without guessing
         path=path,
         updated_at=utcnow().isoformat(),
         source_transcripts=sorted(set(source_transcripts)),

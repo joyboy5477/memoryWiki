@@ -28,12 +28,24 @@ def process_transcript(transcript_id: str, content: dict, store: MemoryStore | N
     existing = _semantic_paths(store)
     candidates = llm.extract_memories(transcript_id, content, existing_paths=existing)
     candidates = [c for c in candidates if _valid_candidate(c)]
-    candidate_paths = [paths.normalize(c["path"]) for c in candidates]
 
-    touched: list[str] = []
+    # Group by target path. The model may emit the same file twice in one
+    # response; merging per-candidate would let the second merge's idempotency
+    # stripping delete the first one's just-written facts. One merge per file.
+    grouped: dict[str, dict] = {}
     for candidate in candidates:
         path = paths.normalize(candidate["path"])
-        facts = [f.strip() for f in candidate["facts"] if f.strip()]
+        group = grouped.setdefault(path, {"facts": [], "confidences": []})
+        for fact in candidate["facts"]:
+            fact = fact.strip()
+            if fact and fact not in group["facts"]:
+                group["facts"].append(fact)
+        group["confidences"].append(candidate.get("confidence"))
+    candidate_paths = list(grouped)
+
+    touched: list[str] = []
+    for path, group in grouped.items():
+        facts = group["facts"]
         if not facts:
             continue
 
@@ -52,7 +64,7 @@ def process_transcript(transcript_id: str, content: dict, store: MemoryStore | N
             facts,
             body,
             siblings=[p for p in candidate_paths if p != path],
-            unconfirmed=candidate.get("confidence") == "medium",
+            unconfirmed=all(c == "medium" for c in group["confidences"]),
         )
         store.write(path, memory_files.compose(path, merged_body, sources + [transcript_id]))
         touched.append(path)

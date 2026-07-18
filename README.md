@@ -178,7 +178,10 @@ The design principle: **the file tree stays the source of truth; everything else
 
 ## With more time
 
-- **Prompt eval harness**: fixture transcripts + scored assertions on extraction quality (the deterministic fake-LLM seam makes this straightforward to slot in).
+- **Prompt eval harness**: fixture transcripts + scored assertions on extraction quality (the deterministic fake-LLM seam makes this straightforward to slot in). This comes first — every change below alters extraction behavior, and without evals those changes can't be measured.
+- **Deterministic routing + entity registry**: today the LLM proposes paths and code validates them; the next step inverts that — extraction returns structured memories (subject, type, aliases, predicate), and *code* chooses the path via a Postgres registry of canonical entities (`person:sarah-chen` + aliases + object path). Routing order: exact id → known alias → similarity over file summaries → create new. Kills slug drift completely and gives a natural place for per-entity locking. Deliberately not built now: it changes the extraction contract, and taxonomy/routing changes without an eval harness are unmeasurable risk right before a deadline.
+- **Richer taxonomy when the data earns it**: top-level `projects/` (a project involving three people needs one canonical home, not three copies), `organizations/`, per-project commitments, and an `archive/` lifecycle. Kept out for now because every added category increases LLM misfiling; `topics/` absorbs these cases at demo scale.
+- **Merge safety guard**: after each merge, verify every previously-cited fact still exists or was explicitly superseded; reject and retry otherwise — turns "the LLM probably won't drop data" into "it can't".
 - Per-path advisory locks to allow multiple workers.
 - Long-transcript chunking (extract per chunk, dedupe candidates before merge).
 - Vector/semantic search alongside grep; memory compaction ("decay" of stale facts into an archive).
