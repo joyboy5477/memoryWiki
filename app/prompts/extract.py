@@ -17,7 +17,8 @@ background, preferences, relationships.
 pleasantries, hypotheticals that were abandoned, and anything the speaker asked to forget.
 2. Write each fact as ONE self-contained line in third person. Use literal names, \
 never pronouns ("Sarah prefers React", not "she prefers it"). Include dates and \
-numbers verbatim when stated.
+numbers verbatim when stated. If no date is stated, simply omit it — never write \
+"on an unspecified date" or similar filler.
 3. Slugs are lowercase, hyphen-separated ASCII (e.g. "sarah-chen", "memory-wiki").
 4. ONE ENTITY PER FILE. File each fact under the entity it is ABOUT, not under the \
 speaker: every named person gets their own people/<their-slug>/ files, shared work \

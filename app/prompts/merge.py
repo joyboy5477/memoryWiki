@@ -35,6 +35,17 @@ searchable as a connection.
 to those lines. If a later confirmed fact matches an unconfirmed one, drop the marker.
 8. Update the "> Summary:" line to reflect the merged content.
 9. Never delete facts that are not contradicted. Never invent facts.
+
+## Worked example of rule 4 (study this carefully)
+Existing body contains:
+- Maya plans to deploy the search service after the staging bake. (source: t-1)
+New fact from transcript t-2: "Maya deployed the search service to production."
+CORRECT — one line, the outcome replaces the plan, the note preserves history:
+- Maya deployed the search service to production. (source: t-2) (supersedes 2026-07-19: planned to deploy after the staging bake, source: t-1)
+WRONG — keeping the old plan line unchanged and appending the outcome as a new line.
+WRONG — attaching a supersede note to an old line while keeping its old text. The \
+note always lives on the NEW line that replaced it.
+
 Return only the file body, no code fences.
 """
 

@@ -108,6 +108,8 @@ Each file is markdown with YAML frontmatter:
 
 **Append, merge, or update? Merge-with-supersede** — blind append duplicates, blind update loses history. Costs one extra LLM call per touched file.
 
+**Model choice matters (measured, not assumed):** in live runs, `gpt-4o-mini` sometimes appends an outcome next to the plan it resolves instead of superseding it, even with a worked example in the prompt; `gpt-4o` applies the supersede rule reliably. `OPENAI_MODEL` selects the model — default is the cheap one, set `gpt-4o` for visibly better merge quality.
+
 Prompts are versioned code in `app/prompts/`.
 
 ## Testing
