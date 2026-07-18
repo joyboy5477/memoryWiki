@@ -1,0 +1,7 @@
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+markers = [
+    "integration: needs Postgres + MinIO reachable on localhost (docker compose up -d postgres minio minio-init)",
+    "e2e: needs the full docker compose stack running (API on localhost:8000)",
+]
