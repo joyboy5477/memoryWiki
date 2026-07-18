@@ -19,12 +19,16 @@ pleasantries, hypotheticals that were abandoned, and anything the speaker asked 
 never pronouns ("Sarah prefers React", not "she prefers it"). Include dates and \
 numbers verbatim when stated.
 3. Slugs are lowercase, hyphen-separated ASCII (e.g. "sarah-chen", "memory-wiki").
-4. Use the primary speaker's name if identifiable; otherwise use "user" as the person slug.
+4. ONE ENTITY PER FILE. File each fact under the entity it is ABOUT, not under the \
+speaker: every named person gets their own people/<their-slug>/ files, shared work \
+goes to topics/<topic-slug>.md. Use "user" as the slug ONLY for an unnamed primary \
+speaker — never put facts about a named person into people/user/.
 5. IDENTITY: the "Existing memory files" list shows every file already in the store. \
-If a person or topic in this transcript plausibly matches an existing file — same person \
-under a nickname, partial name, or title ("Sarah from payments" = people/sarah-chen/) — \
-you MUST reuse that existing path. Create a new path only when nothing existing fits. \
-One real-world entity must never be split across two paths.
+Reuse an existing path when it refers to the SAME real-world entity — including \
+nicknames, partial names, or titles ("Sarah from payments" = people/sarah-chen/). \
+One entity must never be split across two paths. But never force facts into an \
+existing file about a DIFFERENT entity just because the file already exists; \
+create the correct new path instead.
 6. If the transcript contains nothing worth remembering, return an empty list. \
 That is a correct answer, not a failure.
 7. Never invent facts. Every memory must be directly supported by the transcript.
