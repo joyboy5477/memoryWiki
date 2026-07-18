@@ -132,7 +132,7 @@ Prompts live in `app/prompts/` as versioned code.
 ## Testing
 
 ```bash
-make unit           # 45 tests, no services needed (~0.5s)
+make unit           # 50 tests, no services needed (~0.5s)
 make services       # start postgres + minio for integration tests
 make integration    # 14 tests: real Postgres + MinIO, LLM mocked
 make up             # full stack…

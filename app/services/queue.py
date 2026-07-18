@@ -30,10 +30,12 @@ def claim_next_job(session: Session) -> Job | None:
     """Atomically claim the next runnable job. Returns None if queue is empty.
 
     Runnable = pending and due, OR stuck in processing longer than the stale
-    timeout (its worker died mid-job) and not out of attempts.
+    timeout (its worker died mid-job) and not out of attempts. Stale jobs
+    that died on their final attempt are dead-lettered here instead.
     """
     now = utcnow()
     stale_cutoff = now - timedelta(seconds=settings.job_stale_after_seconds)
+    _dead_letter_stale_exhausted(session, stale_cutoff)
     job = session.scalar(
         select(Job)
         .where(
@@ -62,6 +64,30 @@ def claim_next_job(session: Session) -> Job | None:
         transcript.memory_status = MemoryStatus.processing.value
     session.commit()
     return job
+
+
+def _dead_letter_stale_exhausted(session: Session, stale_cutoff) -> None:
+    """A worker that died mid-job on the FINAL attempt leaves the job in
+    'processing' with no attempts left — unreclaimable. Fail it explicitly so
+    it surfaces as memory_status=failed instead of hanging forever."""
+    stuck = session.scalars(
+        select(Job)
+        .where(
+            Job.status == JobStatus.processing.value,
+            Job.updated_at <= stale_cutoff,
+            Job.attempts >= settings.job_max_attempts,
+        )
+        .with_for_update(skip_locked=True)
+    ).all()
+    for job in stuck:
+        job.status = JobStatus.failed.value
+        job.last_error = job.last_error or "Worker died mid-job on the final attempt."
+        transcript = session.get(Transcript, job.transcript_id)
+        if transcript:
+            transcript.memory_status = MemoryStatus.failed.value
+        logger.error("Job %s dead-lettered: worker died on final attempt", job.id)
+    if stuck:
+        session.commit()
 
 
 def mark_done(session: Session, job: Job) -> None:

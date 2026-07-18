@@ -4,6 +4,7 @@ import uuid
 
 from fastapi import APIRouter, Depends, Response
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app import errors
@@ -49,10 +50,21 @@ def ingest_transcript(
     session.add(transcript)
     session.flush()  # assign transcript.id
 
-    # Enqueue in the SAME transaction as the insert: a stored transcript can
-    # never be missing its processing job (exactly-once enqueue).
+    # Atomic enqueue: the job is inserted in the SAME transaction as the
+    # transcript, so a stored transcript can never be missing its job.
     session.add(Job(transcript_id=transcript.id))
-    session.commit()
+    try:
+        session.commit()
+    except IntegrityError:
+        # Race: an identical transcript committed between our dedupe check and
+        # this commit. The unique content_hash keeps the outcome correct —
+        # return the winner's row, exactly like a sequential duplicate.
+        session.rollback()
+        existing = session.scalar(select(Transcript).where(Transcript.content_hash == digest))
+        if existing is None:
+            raise
+        response.status_code = 200
+        return _to_out(existing, include_content=False)
 
     return _to_out(transcript, include_content=False)
 

@@ -104,3 +104,17 @@ def test_path_traversal_rejected_everywhere(endpoint):
     resp = client.get(endpoint, params=params)
     assert resp.status_code == 400
     assert resp.json()["error"]["code"] == "invalid_path"
+
+
+def test_validation_errors_use_the_error_envelope():
+    """FastAPI validation failures must not leak the default {'detail': ...} shape."""
+    resp = client.get("/memories/grep")  # missing required ?pattern=
+    assert resp.status_code == 422
+    body = resp.json()
+    assert body["error"]["code"] == "validation_error"
+    assert "pattern" in body["error"]["message"]
+    assert "detail" not in body
+
+    resp = client.post("/transcripts", json={"messages": [{"role": "robot", "content": "beep"}]})
+    assert resp.status_code == 422
+    assert resp.json()["error"]["code"] == "validation_error"

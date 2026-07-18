@@ -5,6 +5,10 @@
 -include .env
 export
 
+# Use the project venv when it exists, PATH tools otherwise.
+PYTHON := $(shell [ -x .venv/bin/python ] && echo .venv/bin/python || echo python3)
+PYTEST := $(shell [ -x .venv/bin/pytest ] && echo .venv/bin/pytest || echo pytest)
+
 # Full stack (API on :8000 by default; override with API_PORT etc. in .env)
 up:
 	docker compose up -d --build
@@ -17,21 +21,21 @@ logs:
 
 # POST sample transcripts and print the resulting memory tree
 seed:
-	python scripts/seed.py --base-url http://localhost:$${API_PORT:-8000}
+	$(PYTHON) scripts/seed.py --base-url http://localhost:$${API_PORT:-8000}
 
 # --- tests ---------------------------------------------------------------
 unit:
-	pytest tests/unit
+	$(PYTEST) tests/unit
 
 # needs: docker compose up -d postgres minio minio-init
 integration:
 	DATABASE_URL=postgresql+psycopg://memory:memory@localhost:$${POSTGRES_PORT:-5432}/memory_wiki \
 	S3_ENDPOINT_URL=http://localhost:$${MINIO_PORT:-9000} \
-	pytest tests/integration
+	$(PYTEST) tests/integration
 
 # needs the full stack running (make up)
 e2e:
-	E2E_BASE_URL=http://localhost:$${API_PORT:-8000} pytest tests/e2e
+	E2E_BASE_URL=http://localhost:$${API_PORT:-8000} $(PYTEST) tests/e2e
 
 test: unit integration e2e
 

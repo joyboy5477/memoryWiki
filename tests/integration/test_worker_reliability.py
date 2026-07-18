@@ -85,11 +85,17 @@ def test_fresh_processing_job_is_not_reclaimed(db_session):
     assert queue.claim_next_job(db_session) is None
 
 
-def test_exhausted_stale_job_is_not_reclaimed(db_session):
-    _, job = _seed_job(db_session)
+def test_stale_job_on_final_attempt_is_dead_lettered(db_session):
+    """Worker died mid-job with no attempts left: fail it, don't hang forever."""
+    transcript, job = _seed_job(db_session)
     job.status = JobStatus.processing.value
     job.attempts = settings.job_max_attempts
     job.updated_at = utcnow() - timedelta(seconds=settings.job_stale_after_seconds + 60)
     db_session.commit()
 
-    assert queue.claim_next_job(db_session) is None
+    assert queue.claim_next_job(db_session) is None  # not reclaimed...
+    db_session.expire_all()
+    job = db_session.get(Job, job.id)
+    assert job.status == JobStatus.failed.value  # ...but dead-lettered
+    assert "final attempt" in job.last_error
+    assert db_session.get(Transcript, transcript.id).memory_status == MemoryStatus.failed.value
