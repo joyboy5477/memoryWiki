@@ -7,9 +7,16 @@ Two phases:
    strip any facts this transcript contributed before (idempotent retries),
    then ask the LLM to merge-with-supersede and write the result back.
 
+Between the phases, deterministic entity routing: a fact that mentions a
+person with a known file is ALSO routed to that person's profile, so their
+file gets a merge (and stale lines get superseded) even when the extractor
+filed the fact under a topic. Plain text matching is sufficient because the
+writing rules force literal names into every fact line.
+
 Also writes transcripts/<id>.md — a provenance index of what this transcript touched.
 """
 import logging
+import re
 
 from app.services import llm, memory_files, paths
 from app.services.storage import MemoryStore
@@ -41,6 +48,8 @@ def process_transcript(transcript_id: str, content: dict, store: MemoryStore | N
             if fact and fact not in group["facts"]:
                 group["facts"].append(fact)
         group["confidences"].append(candidate.get("confidence"))
+
+    _route_person_mentions(grouped, existing)
     candidate_paths = list(grouped)
 
     touched: list[str] = []
@@ -73,6 +82,34 @@ def process_transcript(transcript_id: str, content: dict, store: MemoryStore | N
     _write_provenance(store, transcript_id, touched)
     _rebuild_index(store)
     return touched
+
+
+def _route_person_mentions(grouped: dict, existing_paths: list[str]) -> None:
+    """Also route facts to the profiles of known people they mention.
+
+    Conservative on purpose: a person matches only when EVERY word of their
+    slug appears in the fact ("sarah-chen" needs both "Sarah" and "Chen"),
+    and the generic "user" slug never matches. Mutates `grouped` in place.
+    """
+    slugs: set[str] = set()
+    for path in list(existing_paths) + list(grouped):
+        parts = path.split("/")
+        if parts[0] == "people" and len(parts) >= 2 and parts[1] != "user":
+            slugs.add(parts[1])
+
+    for slug in slugs:
+        profile = f"people/{slug}/profile.md"
+        tokens = [re.compile(rf"\b{re.escape(tok)}\b", re.IGNORECASE) for tok in slug.split("-")]
+        for path, group in list(grouped.items()):
+            if path == profile:
+                continue
+            for i, fact in enumerate(group["facts"]):
+                if all(tok.search(fact) for tok in tokens):
+                    target = grouped.setdefault(profile, {"facts": [], "confidences": []})
+                    if fact not in target["facts"]:
+                        target["facts"].append(fact)
+                        target["confidences"].append(group["confidences"][min(i, len(group["confidences"]) - 1)])
+                        logger.info("Routed fact mentioning %r to %s", slug, profile)
 
 
 def _semantic_paths(store: MemoryStore, limit: int = 200) -> list[str]:

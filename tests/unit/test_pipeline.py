@@ -86,6 +86,46 @@ def test_index_is_rebuilt_with_summaries(fake_store, monkeypatch):
     assert "transcripts/" not in index_body  # provenance stays out of the index
 
 
+def test_fact_mentioning_known_person_also_routes_to_their_profile(fake_store, monkeypatch):
+    """'Priya deployed X' filed under a topic must ALSO merge into people/priya/,
+    so her stale facts get superseded even when the extractor chose the topic file."""
+    fake_store.write("people/priya/profile.md", memory_files.compose(
+        "people/priya/profile.md", "# Priya\n> Summary: staging.\n- Priya plans to stay in staging (source: t-old)", ["t-old"]
+    ))
+    monkeypatch.setattr(
+        llm, "extract_memories",
+        _extract_returning([{"path": "topics/notifications.md",
+                             "facts": ["Priya deployed the notification service to production"],
+                             "confidence": "high"}]),
+    )
+    monkeypatch.setattr(llm, "merge_file", _stub_merge)
+
+    touched = pipeline.process_transcript("t-10", {"messages": []}, store=fake_store)
+
+    assert set(touched) == {"topics/notifications.md", "people/priya/profile.md"}
+    _, body = memory_files.parse(fake_store.files["people/priya/profile.md"])
+    assert "deployed the notification service" in body
+
+
+def test_routing_is_conservative(fake_store, monkeypatch):
+    """No name match -> no routing; 'user' slug and partial multi-word names never match."""
+    fake_store.write("people/user/profile.md", memory_files.compose("people/user/profile.md", "# U", []))
+    fake_store.write("people/sarah-chen/profile.md", memory_files.compose("people/sarah-chen/profile.md", "# S", []))
+    monkeypatch.setattr(
+        llm, "extract_memories",
+        _extract_returning([{"path": "topics/infra.md",
+                             "facts": ["The user asked Sarah about the migration plan"],
+                             "confidence": "high"}]),
+    )
+    monkeypatch.setattr(llm, "merge_file", _stub_merge)
+
+    touched = pipeline.process_transcript("t-11", {"messages": []}, store=fake_store)
+
+    # "Sarah" alone must not match slug "sarah-chen" (needs "Chen" too),
+    # and the literal word "user" must never route to people/user/.
+    assert touched == ["topics/infra.md"]
+
+
 def test_duplicate_path_candidates_are_grouped_not_lost(fake_store, monkeypatch):
     """Two candidates targeting the same file must yield ONE merge with all facts.
 

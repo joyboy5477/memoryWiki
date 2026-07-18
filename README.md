@@ -100,10 +100,11 @@ Each file is markdown with YAML frontmatter:
 - `> Summary:` per file → `grep Summary:` is a table of contents
 - Relationship verbs kept in the line → `grep "works at"` lists every employment relation
 
-**Pipeline: extract, then merge (two LLM calls).**
+**Pipeline: extract → route → merge (two LLM calls + deterministic routing).**
 
 1. **Extract** — whole transcript + the current file listing → facts grouped by target path (structured outputs, so parsing can't break). Seeing the existing tree keeps entities consistent: "Sarah from payments" files into the existing `people/sarah-chen/`. Empty result is valid. Paths are re-validated in code, never trusted.
-2. **Merge** — per file: existing body + new facts → updated body. Duplicates get the new source id appended; contradictions are superseded with a dated note (history survives); implied facts get `(unconfirmed)`.
+2. **Route** — deterministic code, between the LLM calls: a fact mentioning a person who already has a file is *also* merged into their profile ("Priya deployed X" updates `people/priya/` even when filed under the topic). Plain text matching suffices because the writing rules force literal names into every line — no embeddings needed.
+3. **Merge** — per file: existing body + new facts → updated body. Duplicates get the new source id appended; contradictions and resolved plans are superseded with a dated note (history survives); implied facts get `(unconfirmed)`.
 
 **Append, merge, or update? Merge-with-supersede** — blind append duplicates, blind update loses history. Costs one extra LLM call per touched file.
 

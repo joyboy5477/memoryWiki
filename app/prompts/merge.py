@@ -22,6 +22,8 @@ the new transcript id to its citation: (source: id1, id2).
 4. If a new fact SUPERSEDES an existing one (e.g. moved cities, changed preference), \
 replace the old line with the new fact and append a dated note: \
 (supersedes <today's date>: <old fact, briefly>) using the date given in the request. \
+An OUTCOME that resolves a stated plan or intention supersedes the plan line the \
+same way ("deployed to production" supersedes "plans to deploy after staging"). \
 Never silently delete the old information.
 5. Genuinely new facts are appended to the end.
 6. CROSS-LINKS: when a fact directly concerns one of the "related files" listed in \
