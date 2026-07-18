@@ -52,9 +52,9 @@ def test_ls_cat_grep_over_real_bucket(client, seeded_tree):
 def test_pipeline_merges_across_transcripts_in_minio(test_store, monkeypatch):
     """Two transcripts touching the same file: facts accumulate, sources tracked."""
     def extract_one(fact, path="people/sarah-chen/profile.md"):
-        return lambda tid, content: [{"path": path, "facts": [fact], "confidence": "high"}]
+        return lambda tid, content, existing_paths=None: [{"path": path, "facts": [fact], "confidence": "high"}]
 
-    def stub_merge(path, transcript_id, facts, existing_body):
+    def stub_merge(path, transcript_id, facts, existing_body, **kwargs):
         base = existing_body or "# Sarah Chen\n> Summary: stub."
         return base + "\n" + "\n".join(f"- {f} (source: {transcript_id})" for f in facts)
 

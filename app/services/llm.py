@@ -10,6 +10,7 @@ from openai import OpenAI
 from tenacity import retry, retry_if_exception_type, stop_after_attempt, wait_exponential
 
 from app.config import settings
+from app.models import utcnow
 from app.prompts.extract import EXTRACT_SCHEMA, EXTRACT_SYSTEM, EXTRACT_USER_TEMPLATE, render_transcript
 from app.prompts.merge import MERGE_SYSTEM, MERGE_USER_TEMPLATE
 
@@ -38,10 +39,15 @@ def _client() -> OpenAI:
     retry=retry_if_exception_type(json.JSONDecodeError),
     reraise=True,
 )
-def extract_memories(transcript_id: str, content: dict) -> list[dict]:
-    """Phase 1: transcript -> [{"path", "facts", "confidence"}, ...]."""
+def extract_memories(transcript_id: str, content: dict, existing_paths: list[str] | None = None) -> list[dict]:
+    """Phase 1: transcript -> [{"path", "facts", "confidence"}, ...].
+
+    existing_paths is the current memory tree: the prompt instructs the model to
+    file facts into existing paths (entity consistency) over inventing new ones.
+    """
     if is_fake():
         return _fake_extract(content)
+    listing = "\n".join(f"- {p}" for p in existing_paths) if existing_paths else "(none yet)"
     resp = _client().chat.completions.create(
         model=settings.openai_model,
         messages=[
@@ -49,7 +55,9 @@ def extract_memories(transcript_id: str, content: dict) -> list[dict]:
             {
                 "role": "user",
                 "content": EXTRACT_USER_TEMPLATE.format(
-                    transcript_id=transcript_id, transcript_text=render_transcript(content)
+                    existing_paths=listing,
+                    transcript_id=transcript_id,
+                    transcript_text=render_transcript(content),
                 ),
             },
         ],
@@ -67,8 +75,19 @@ def extract_memories(transcript_id: str, content: dict) -> list[dict]:
     return memories
 
 
-def merge_file(path: str, transcript_id: str, facts: list[str], existing_body: str) -> str:
-    """Phase 2: merge new facts into the existing file body, return updated body."""
+def merge_file(
+    path: str,
+    transcript_id: str,
+    facts: list[str],
+    existing_body: str,
+    siblings: list[str] | None = None,
+    unconfirmed: bool = False,
+) -> str:
+    """Phase 2: merge new facts into the existing file body, return updated body.
+
+    siblings = other files this transcript touched (for cross-links);
+    unconfirmed = facts were implied rather than stated (medium confidence).
+    """
     if is_fake():
         return _fake_merge(path, transcript_id, facts, existing_body)
     facts_block = "\n".join(f"- {f}" for f in facts)
@@ -80,7 +99,10 @@ def merge_file(path: str, transcript_id: str, facts: list[str], existing_body: s
                 "role": "user",
                 "content": MERGE_USER_TEMPLATE.format(
                     path=path,
+                    today=utcnow().date().isoformat(),
+                    siblings="\n".join(f"- {s}" for s in siblings) if siblings else "(none)",
                     transcript_id=transcript_id,
+                    confidence_note=" (UNCONFIRMED — implied, not stated)" if unconfirmed else "",
                     facts=facts_block,
                     existing_body=existing_body or "(empty)",
                 ),

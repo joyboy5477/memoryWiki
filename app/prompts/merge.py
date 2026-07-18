@@ -20,16 +20,29 @@ PRESERVE existing citations exactly.
 3. If a new fact duplicates an existing one, keep the existing line and append \
 the new transcript id to its citation: (source: id1, id2).
 4. If a new fact SUPERSEDES an existing one (e.g. moved cities, changed preference), \
-replace the old line with the new fact and append: (updated; previously: <old fact summary>).
+replace the old line with the new fact and append a dated note: \
+(supersedes <today's date>: <old fact, briefly>) using the date given in the request. \
+Never silently delete the old information.
 5. Genuinely new facts are appended to the end.
-6. Update the "> Summary:" line to reflect the merged content.
-7. Never delete facts that are not contradicted. Never invent facts.
+6. CROSS-LINKS: when a fact directly concerns one of the "related files" listed in \
+the request (another person, a project, a decision), append "-> see <path>" to that \
+line so readers can navigate between connected files. Use relationship verbs in the \
+fact itself where natural ("works at", "decided", "building") — they make the line \
+searchable as a connection.
+7. Facts marked UNCONFIRMED were implied rather than stated; append "(unconfirmed)" \
+to those lines. If a later confirmed fact matches an unconfirmed one, drop the marker.
+8. Update the "> Summary:" line to reflect the merged content.
+9. Never delete facts that are not contradicted. Never invent facts.
 Return only the file body, no code fences.
 """
 
 MERGE_USER_TEMPLATE = """\
 File path: {path}
-New facts from transcript {transcript_id}:
+Today's date: {today}
+Related files also updated by this transcript (for cross-links, rule 6):
+{siblings}
+
+New facts from transcript {transcript_id}{confidence_note}:
 {facts}
 
 Existing file body (empty means the file does not exist yet):

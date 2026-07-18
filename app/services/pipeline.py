@@ -23,8 +23,12 @@ def process_transcript(transcript_id: str, content: dict, store: MemoryStore | N
     """Generate/update memory files for a transcript. Returns touched paths."""
     store = store or MemoryStore()
 
-    candidates = llm.extract_memories(transcript_id, content)
+    # Tree-aware extraction: show the model what already exists so the same
+    # entity always lands in the same file ("Sarah from payments" -> sarah-chen).
+    existing = _semantic_paths(store)
+    candidates = llm.extract_memories(transcript_id, content, existing_paths=existing)
     candidates = [c for c in candidates if _valid_candidate(c)]
+    candidate_paths = [paths.normalize(c["path"]) for c in candidates]
 
     touched: list[str] = []
     for candidate in candidates:
@@ -42,13 +46,47 @@ def process_transcript(transcript_id: str, content: dict, store: MemoryStore | N
         else:
             body, sources = "", []
 
-        merged_body = llm.merge_file(path, transcript_id, facts, body)
+        merged_body = llm.merge_file(
+            path,
+            transcript_id,
+            facts,
+            body,
+            siblings=[p for p in candidate_paths if p != path],
+            unconfirmed=candidate.get("confidence") == "medium",
+        )
         store.write(path, memory_files.compose(path, merged_body, sources + [transcript_id]))
         touched.append(path)
         logger.info("Wrote %s (%d new facts)", path, len(facts))
 
     _write_provenance(store, transcript_id, touched)
+    _rebuild_index(store)
     return touched
+
+
+def _semantic_paths(store: MemoryStore, limit: int = 200) -> list[str]:
+    """Current memory files (excluding provenance/index) — the extractor's map."""
+    return [f.key for f in store.list_all("") if f.key.startswith(ALLOWED_ROOTS)][:limit]
+
+
+def _rebuild_index(store: MemoryStore) -> None:
+    """index.md — auto-generated table of contents: every file + its summary line.
+
+    Deterministic code, no LLM call; regenerated after every transcript so
+    `cat index.md` always answers "what does this store know?".
+    """
+    lines = ["# Memory index", "", "One line per memory file. Open any file with cat; search with grep.", ""]
+    for key in _semantic_paths(store, limit=10_000):
+        raw = store.read(key)
+        if raw is None:
+            continue
+        _, body = memory_files.parse(raw)
+        summary = next(
+            (ln.strip().lstrip(">").strip().removeprefix("Summary:").strip()
+             for ln in body.splitlines() if ln.strip().startswith("> Summary:")),
+            "",
+        )
+        lines.append(f"- {key} — {summary}")
+    store.write("index.md", memory_files.compose("index.md", "\n".join(lines), []))
 
 
 def _valid_candidate(candidate: dict) -> bool:

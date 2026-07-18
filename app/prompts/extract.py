@@ -20,15 +20,23 @@ never pronouns ("Sarah prefers React", not "she prefers it"). Include dates and 
 numbers verbatim when stated.
 3. Slugs are lowercase, hyphen-separated ASCII (e.g. "sarah-chen", "memory-wiki").
 4. Use the primary speaker's name if identifiable; otherwise use "user" as the person slug.
-5. If the transcript contains nothing worth remembering, return an empty list. \
+5. IDENTITY: the "Existing memory files" list shows every file already in the store. \
+If a person or topic in this transcript plausibly matches an existing file — same person \
+under a nickname, partial name, or title ("Sarah from payments" = people/sarah-chen/) — \
+you MUST reuse that existing path. Create a new path only when nothing existing fits. \
+One real-world entity must never be split across two paths.
+6. If the transcript contains nothing worth remembering, return an empty list. \
 That is a correct answer, not a failure.
-6. Never invent facts. Every memory must be directly supported by the transcript.
-7. confidence: "high" if stated explicitly, "medium" if strongly implied.
+7. Never invent facts. Every memory must be directly supported by the transcript.
+8. confidence: "high" if stated explicitly, "medium" if strongly implied.
 
 Return JSON matching the provided schema.
 """
 
 EXTRACT_USER_TEMPLATE = """\
+Existing memory files (reuse these paths whenever the entity matches — see rule 5):
+{existing_paths}
+
 Transcript (id: {transcript_id}):
 
 {transcript_text}
